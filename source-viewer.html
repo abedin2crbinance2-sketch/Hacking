@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SourceView — Recon Tool</title>
+<style>
+  :root{
+    --bg:#0b0f0d;
+    --panel:#101512;
+    --line:#1d2622;
+    --green:#39ff8f;
+    --green-dim:#1f8f55;
+    --text:#cfe9da;
+    --muted:#6f8a7c;
+    --amber:#ffb454;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);}
+  body{
+    font-family: 'JetBrains Mono','Fira Code',ui-monospace,Menlo,Consolas,monospace;
+    color:var(--text);
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+  }
+  .scan-line{
+    position:fixed;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg,transparent,var(--green),transparent);
+    opacity:0.5;
+    animation:scan 4s linear infinite;
+    pointer-events:none;
+    z-index:50;
+  }
+  @keyframes scan{
+    0%{transform:translateY(0);}
+    100%{transform:translateY(100vh);}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .scan-line{animation:none;display:none;}
+  }
+
+  header{
+    padding:18px 16px 14px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(57,255,143,0.05), transparent);
+  }
+  .brand{
+    display:flex;align-items:baseline;gap:8px;
+  }
+  .brand .bracket{color:var(--green-dim);}
+  .brand h1{
+    font-size:18px;margin:0;letter-spacing:1px;color:var(--green);
+    font-weight:700;
+  }
+  .brand .blink{
+    color:var(--green);
+    animation:blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink{50%{opacity:0;}}
+  .subtitle{
+    margin:6px 0 0;font-size:11px;color:var(--muted);
+    letter-spacing:0.5px;
+  }
+
+  main{
+    flex:1;
+    padding:16px;
+    max-width:900px;
+    width:100%;
+    margin:0 auto;
+  }
+
+  .input-row{
+    display:flex;
+    gap:8px;
+    margin-bottom:10px;
+  }
+  input[type=text]{
+    flex:1;
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:13px 12px;
+    font-family:inherit;
+    font-size:14px;
+    border-radius:4px;
+    outline:none;
+  }
+  input[type=text]:focus{
+    border-color:var(--green-dim);
+    box-shadow:0 0 0 1px var(--green-dim);
+  }
+  input[type=text]::placeholder{color:var(--muted);}
+
+  button#go{
+    background:var(--green);
+    color:#06120a;
+    border:none;
+    font-weight:700;
+    padding:0 18px;
+    border-radius:4px;
+    font-family:inherit;
+    font-size:13px;
+    letter-spacing:0.5px;
+    cursor:pointer;
+    transition:filter .15s;
+  }
+  button#go:active{filter:brightness(0.85);}
+  button#go:disabled{opacity:0.5;}
+
+  .options{
+    display:flex;
+    gap:6px;
+    flex-wrap:wrap;
+    margin-bottom:14px;
+  }
+  .chip{
+    font-size:11px;
+    color:var(--muted);
+    border:1px solid var(--line);
+    padding:6px 10px;
+    border-radius:20px;
+    cursor:pointer;
+    user-select:none;
+    transition:all .15s;
+  }
+  .chip.active{
+    color:var(--green);
+    border-color:var(--green-dim);
+    background:rgba(57,255,143,0.08);
+  }
+
+  .status{
+    font-size:12px;
+    color:var(--muted);
+    margin-bottom:10px;
+    min-height:16px;
+  }
+  .status.err{color:#ff6b6b;}
+  .status.ok{color:var(--green-dim);}
+
+  .toolbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:8px;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .toolbar .meta{
+    font-size:11px;color:var(--muted);
+  }
+  .toolbar .actions{
+    display:flex;gap:8px;
+  }
+  .toolbar button{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--text);
+    font-family:inherit;
+    font-size:11px;
+    padding:7px 12px;
+    border-radius:4px;
+    cursor:pointer;
+  }
+  .toolbar button:hover{border-color:var(--green-dim);color:var(--green);}
+
+  .codebox{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    overflow:auto;
+    max-height:62vh;
+    position:relative;
+  }
+  .codebox pre{
+    margin:0;
+    padding:14px;
+    font-size:12px;
+    line-height:1.6;
+    white-space:pre-wrap;
+    word-break:break-word;
+    color:#a8d8bd;
+  }
+  .codebox .ln{
+    color:var(--muted);
+    display:inline-block;
+    width:34px;
+    text-align:right;
+    margin-right:10px;
+    user-select:none;
+  }
+
+  /* basic syntax tint via simple keyword spans injected */
+  .tag{color:#7fd9ff;}
+  .attr{color:var(--amber);}
+  .str{color:var(--green);}
+  .com{color:var(--muted);font-style:italic;}
+
+  footer{
+    padding:14px 16px 24px;
+    text-align:center;
+    font-size:10.5px;
+    color:var(--muted);
+    border-top:1px solid var(--line);
+  }
+  footer a{color:var(--green-dim);}
+
+  .empty{
+    text-align:center;
+    padding:40px 16px;
+    color:var(--muted);
+    font-size:12px;
+  }
+  .empty .glyph{
+    font-size:28px;
+    color:var(--green-dim);
+    margin-bottom:10px;
+  }
+</style>
+</head>
+<body>
+
+<div class="scan-line"></div>
+
+<header>
+  <div class="brand">
+    <span class="bracket">&lt;/&gt;</span>
+    <h1>SOURCEVIEW</h1>
+    <span class="blink">_</span>
+  </div>
+  <p class="subtitle">view-source · recon utility · mobile</p>
+</header>
+
+<main>
+  <div class="input-row">
+    <input type="text" id="urlInput" placeholder="example.com or https://target.com/page" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button id="go">FETCH</button>
+  </div>
+
+  <div class="options">
+    <span class="chip active" data-mode="html">HTML</span>
+    <span class="chip" data-mode="headers">Headers only</span>
+  </div>
+
+  <div class="status" id="status">Ready. Enter a target URL to view its page source.</div>
+
+  <div class="toolbar" id="toolbar" style="display:none;">
+    <div class="meta" id="meta"></div>
+    <div class="actions">
+      <button id="copyBtn">COPY</button>
+      <button id="dlBtn">SAVE .html</button>
+    </div>
+  </div>
+
+  <div id="resultArea">
+    <div class="empty">
+      <div class="glyph">⌁</div>
+      <div>No source loaded yet</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Use only on assets you're authorized to test (your own sites, or programs you've enrolled in). Fetched via a public CORS relay — avoid pasting sensitive/private URLs.
+</footer>
+
+<script>
+const urlInput = document.getElementById('urlInput');
+const goBtn = document.getElementById('go');
+const statusEl = document.getElementById('status');
+const resultArea = document.getElementById('resultArea');
+const toolbar = document.getElementById('toolbar');
+const metaEl = document.getElementById('meta');
+const copyBtn = document.getElementById('copyBtn');
+const dlBtn = document.getElementById('dlBtn');
+const chips = document.querySelectorAll('.chip');
+
+let mode = 'html';
+let lastSource = '';
+let lastUrl = '';
+
+chips.forEach(c => {
+  c.addEventListener('click', () => {
+    chips.forEach(x => x.classList.remove('active'));
+    c.classList.add('active');
+    mode = c.dataset.mode;
+  });
+});
+
+function normalizeUrl(raw){
+  raw = raw.trim();
+  if(!raw) return null;
+  if(!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+  try{ new URL(raw); return raw; }catch(e){ return null; }
+}
+
+function escapeHtml(str){
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function highlight(escaped){
+  // light-touch highlighting: tags, attrs, strings, comments
+  return escaped
+    .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="com">$1</span>')
+    .replace(/(&lt;\/?)([a-zA-Z0-9\-]+)/g, '$1<span class="tag">$2</span>')
+    .replace(/([a-zA-Z-]+)(=)(&quot;[^&]*?&quot;|&#039;[^&]*?&#039;)/g, '<span class="attr">$1</span>$2<span class="str">$3</span>');
+}
+
+function renderCode(text){
+  const escaped = escapeHtml(text);
+  const lit = escaped.replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+  const highlighted = highlight(lit);
+  const lines = highlighted.split('\n');
+  let out = '<pre>';
+  lines.forEach((l, i) => {
+    out += `<span class="ln">${String(i+1).padStart(3,' ')}</span>${l || ' '}\n`;
+  });
+  out += '</pre>';
+  resultArea.innerHTML = `<div class="codebox">${out}</div>`;
+}
+
+function renderHeaders(headersObj, status){
+  let text = `Status: ${status}\n\n`;
+  for(const [k,v] of Object.entries(headersObj)){
+    text += `${k}: ${v}\n`;
+  }
+  resultArea.innerHTML = `<div class="codebox"><pre>${escapeHtml(text)}</pre></div>`;
+}
+
+async function fetchSource(){
+  const target = normalizeUrl(urlInput.value);
+  if(!target){
+    statusEl.textContent = 'Enter a valid URL (e.g. example.com or https://example.com/page).';
+    statusEl.className = 'status err';
+    return;
+  }
+
+  goBtn.disabled = true;
+  statusEl.textContent = 'Fetching…';
+  statusEl.className = 'status';
+  toolbar.style.display = 'none';
+  resultArea.innerHTML = '<div class="empty"><div class="glyph">⌁</div><div>Loading…</div></div>';
+
+  const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(target);
+
+  try{
+    const res = await fetch(proxyUrl);
+    if(!res.ok){
+      throw new Error('HTTP ' + res.status);
+    }
+    const text = await res.text();
+    lastSource = text;
+    lastUrl = target;
+
+    if(mode === 'headers'){
+      // allorigins /raw doesn't expose original headers reliably; fall back to what we have
+      const headersObj = {};
+      res.headers.forEach((v,k) => headersObj[k] = v);
+      renderHeaders(headersObj, res.status);
+      statusEl.textContent = `Headers fetched via relay for ${target}`;
+    } else {
+      renderCode(text);
+      statusEl.textContent = `Loaded ${text.length.toLocaleString()} characters from ${target}`;
+    }
+    statusEl.className = 'status ok';
+    metaEl.textContent = target;
+    toolbar.style.display = 'flex';
+  }catch(err){
+    statusEl.textContent = 'Fetch failed: ' + err.message + ' (target may block proxies, or the relay is rate-limited — try again).';
+    statusEl.className = 'status err';
+    resultArea.innerHTML = '<div class="empty"><div class="glyph">⚠</div><div>Could not load source</div></div>';
+  }finally{
+    goBtn.disabled = false;
+  }
+}
+
+goBtn.addEventListener('click', fetchSource);
+urlInput.addEventListener('keydown', e => { if(e.key === 'Enter') fetchSource(); });
+
+copyBtn.addEventListener('click', async () => {
+  try{
+    await navigator.clipboard.writeText(lastSource);
+    copyBtn.textContent = 'COPIED';
+    setTimeout(()=>copyBtn.textContent='COPY', 1200);
+  }catch(e){
+    copyBtn.textContent = 'FAILED';
+    setTimeout(()=>copyBtn.textContent='COPY', 1200);
+  }
+});
+
+dlBtn.addEventListener('click', () => {
+  const blob = new Blob([lastSource], {type:'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  let name = 'source';
+  try{ name = new URL(lastUrl).hostname; }catch(e){}
+  a.download = name + '.html';
+  a.click();
+});
+</script>
+
+</body>
+</html>
